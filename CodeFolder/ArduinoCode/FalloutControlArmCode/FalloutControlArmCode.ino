@@ -8,9 +8,9 @@
 
 // Define hardware pins and counts BEFORE using them
 #define LEDout 8
-#define NUMPIXELS 15 // Changed to all caps to match the rest of your code
+#define NUMPIXELS 15 
 
-// Setup LED strip (Fixed typo: NEW_KHZ800 -> NEO_KHZ800 and PIN -> LEDout)
+// Setup LED strip
 Adafruit_NeoPixel pixels(NUMPIXELS, LEDout, NEO_GRB + NEO_KHZ800);
 // Display
 GigaDisplay_GFX display;
@@ -42,6 +42,16 @@ int positionReadPin = A1;
 int rotaryKnobReadPin1 = A2;
 int rotaryKnobReadPin2 = A3;
 
+//To be used eventually
+// int iSense5 = A4;
+// int vSense5 = A5;
+// int tempSense = A6;
+// int connectorTRRS = A7;
+// int railIsense = A8;
+// int railVsense = A9;
+// int input10 = A10;
+// int input11 = A11;
+
 // Digital input pins - Packet 1
 int scramPin = 53;
 int powerPin = 52;
@@ -60,7 +70,6 @@ const uint8_t dirPin = 5;
 const uint8_t _dirPin = 7;
 const uint8_t motorInterfaceType = 1;
 const float stepsPerRevolution = 6400.0;
-
 
 // ======================== STATE VARIABLES ========================
 // Latched (toggled) states
@@ -99,7 +108,7 @@ String old_knob1, old_knob2;
 String old_pkt1, old_pkt2, old_control;
 
 // ======================== GRAPHICS ENGINE GLOBALS ========================
-const int GRAPH_WIDTH = 100;
+const int GRAPH_WIDTH = 440; // Widened to fill the vertical layout nicely
 int wave[GRAPH_WIDTH]; 
 unsigned long lastGraphUpdate = 0;
 const unsigned long graphInterval = 50; // 20fps for the graph
@@ -128,7 +137,6 @@ void setup() {
   //Starts code for the LED strip
   pixels.begin();
   pixels.setBrightness(100);
-
 
   // Fallout New Vegas color palette definition
   AMBER = display.color565(255, 182, 66);
@@ -169,7 +177,7 @@ void setup() {
 
   // --- Display Initialization ---
   display.begin();
-  display.setRotation(1);
+  display.setRotation(0); // Set to 1 for Portrait Vertical orientation
 
   // Run the boot sequence animation
   bootupSequence();
@@ -199,8 +207,7 @@ void setup() {
 
 void loop() {
 
-  pixels.fill(pixels.Color(0, 255, 0), 0, NUMPIXELS);
-
+  pixels.fill(pixels.Color(137, 255, 0), 0, NUMPIXELS);
   pixels.show();
 
   // ======================== 1. READ ALL PHYSICAL INPUTS ========================
@@ -342,14 +349,11 @@ void loop() {
   }
 
   // ======================== 5. MOTOR MATH & DIRECTION ========================
-  static int lastPositionSet = -1;
-  const int hysteresis = 4;
-
-  if (abs((int)positionSet - lastPositionSet) >= hysteresis) {
-    lastPositionSet = positionSet;
-    float targetRPM = positionSet / 50.0;
-    float stepsPerSecond = targetRPM * stepsPerRevolution / 50.0; 
-    stepper.setSpeed(stepsPerSecond);
+  // Speed is now dictated by the FAST/SLOW toggle state rather than the analog input.
+  if (speedToggledState) {
+    stepper.setSpeed(10000.0); // FAST speed (adjust higher or lower as needed)
+  } else {
+    stepper.setSpeed(2000.0);  // SLOW speed (adjust higher or lower as needed)
   }
 
   if (forwardActive) {
@@ -381,30 +385,28 @@ void loop() {
   if (controlPin) packet2 |= (1 << 0); 
 
   // ==================== 7. SMART DISPLAY UPDATE ====================
-  // Limit screen redraws to 100ms intervals so we don't hog processing time
+  // Format redefined for Vertical (Portrait) space mapping
   static unsigned long lastDisplayUpdate = 0;
   if (millis() - lastDisplayUpdate > 100) {
     lastDisplayUpdate = millis();
 
     // Syntax: X, Y, Width, NewValue, TrackingVar
-    // Column 1
-    updateField(100, 60,  80, scramToggledState ? "ON" : "OFF", old_scram);
-    updateField(100, 100, 80, forwardActive ? "ACTIVE" : "OFF", old_fwd);
-    updateField(120, 140, 80, String(positionSet), old_posSet);
-    updateField(120, 180, 80, String(rotaryKnob1Read), old_knob1);
-    updateField(150, 220, 50, String(packet1, HEX), old_pkt1);
-    updateField(130, 260, 100, controlPin ? "RUNNING" : "STOP", old_control);
+    // Column 1 (Values start at X=140)
+    updateField(140, 60,  80, scramToggledState ? "ON" : "OFF", old_scram);
+    updateField(140, 100, 80, magnetToggledState ? "ON" : "OFF", old_magnet);
+    updateField(140, 140, 80, forwardActive ? "ACTIVE" : "OFF", old_fwd);
+    updateField(140, 180, 80, String(positionSet), old_posSet);
+    updateField(140, 220, 80, String(rotaryKnob1Read), old_knob1);
+    updateField(140, 260, 50, String(packet1, HEX), old_pkt1);
+    updateField(140, 300, 100, controlPin ? "RUNNING" : "STOP", old_control);
 
-    // Column 2
-    updateField(360, 60,  80, powerToggledState ? "ON" : "OFF", old_power);
-    updateField(360, 100, 80, backwardActive ? "ACTIVE" : "OFF", old_bwd);
-    updateField(400, 140, 80, String(positionRead), old_posRead);
-    updateField(400, 180, 80, String(rotaryKnob2Read), old_knob2);
-    updateField(410, 220, 50, String(packet2, HEX), old_pkt2);
-
-    // Column 3
-    updateField(630, 60,  80, magnetToggledState ? "ON" : "OFF", old_magnet);
-    updateField(630, 100, 80, speedToggledState ? "FAST" : "SLOW", old_speed);
+    // Column 2 (Values start at X=380)
+    updateField(380, 60,  80, powerToggledState ? "ON" : "OFF", old_power);
+    updateField(380, 100, 80, speedToggledState ? "FAST" : "SLOW", old_speed);
+    updateField(380, 140, 80, backwardActive ? "ACTIVE" : "OFF", old_bwd);
+    updateField(380, 180, 80, String(positionRead), old_posRead);
+    updateField(380, 220, 80, String(rotaryKnob2Read), old_knob2);
+    updateField(380, 260, 50, String(packet2, HEX), old_pkt2);
   }
 
   // ======================== 8. PERIODIC SERIAL PUSH ========================
@@ -440,8 +442,8 @@ void loop() {
   }
 
   // ==================== 9. GRAPHICS ENGINE ====================
-  // Oscilloscope positioned at X:540, Y:180
-  drawOscilloscope(540, 180);
+  // Oscilloscope positioned dynamically for Portrait Mode
+  drawOscilloscope(20, 390);
   
   // Subtle atmospheric glitches
   applyAtmosphericGlitch();
@@ -557,36 +559,34 @@ void loop() {
 
 // ======================== HELPER & GRAPHICS FUNCTIONS ========================
 
-// Separated UI function so it can be redrawn after atmospheric glitches
+// Redesigned to fit completely on a 480-pixel wide portrait orientation
 void drawUI() {
   display.setTextColor(AMBER); 
   display.setTextSize(2);
   
   display.setCursor(20, 20); 
-  display.println("HORSCO UNIFIED OPERATING SYSTEM v8.4");
-  display.drawFastHLine(20, 40, 400, AMBER);
+  display.println("HORSCO UNIFIED OS v8.4");
+  display.drawFastHLine(20, 40, 440, AMBER);
 
   // Column 1
   display.setCursor(20, 60);  display.print("SCRAM:");
-  display.setCursor(20, 100); display.print("FWD:");
-  display.setCursor(20, 140); display.print("POS SET:");
-  display.setCursor(20, 180); display.print("KNOB 1:");
-  display.setCursor(20, 220); display.print("PKT 1:  0x");
-  display.setCursor(20, 260); display.print("CONTROL:");
+  display.setCursor(20, 100); display.print("MAGNET:");
+  display.setCursor(20, 140); display.print("FWD:");
+  display.setCursor(20, 180); display.print("POS SET:");
+  display.setCursor(20, 220); display.print("KNOB 1:");
+  display.setCursor(20, 260); display.print("PKT 1:  0x");
+  display.setCursor(20, 300); display.print("CONTROL:");
 
   // Column 2
-  display.setCursor(280, 60);  display.print("POWER:");
-  display.setCursor(280, 100); display.print("BWD:");
-  display.setCursor(280, 140); display.print("POS READ:");
-  display.setCursor(280, 180); display.print("KNOB 2:");
-  display.setCursor(280, 220); display.print("PKT 2:  0x");
-
-  // Column 3
-  display.setCursor(540, 60);  display.print("MAGNET:");
-  display.setCursor(540, 100); display.print("SPEED:");
+  display.setCursor(260, 60);  display.print("POWER:");
+  display.setCursor(260, 100); display.print("SPEED:");
+  display.setCursor(260, 140); display.print("BWD:");
+  display.setCursor(260, 180); display.print("POS READ:");
+  display.setCursor(260, 220); display.print("KNOB 2:");
+  display.setCursor(260, 260); display.print("PKT 2:  0x");
   
-  // O-Scope Label
-  display.setCursor(540, 150); display.print("SIGNAL TRACE:");
+  // O-Scope Label - Moved down
+  display.setCursor(20, 360); display.print("SIGNAL TRACE:");
 }
 
 // Oscilloscope graph plotting
@@ -661,25 +661,27 @@ void bootupSequence() {
   display.setCursor(20, 20);
   display.setTextSize(2);
   display.setTextColor(AMBER);
-
-  display.println("HORSCO INDUSTRIES UNIFIED OPERATING SYSTEM");
-  delay(500);
-  display.println("COPYRIGHT 2075-2077");
-  delay(500);
-  display.println(" ");
-  display.println("INITIALIZING HARDWARE...");
-  delay(800);
-  display.print("TESTING MEMORY: ");
-  display.println("OK");
-  delay(400);
-  display.print("LOADING KERNEL: ");
-  display.println("DONE");
-  delay(400);
-  display.print("CONNECTING ETHERNET: ");
+//-----------------------------------------------------Code commented out for faster troubleshooting
+  // // Split to prevent awkward line wrapping on vertical screen
+  // display.println("HORSCO INDUSTRIES");
+  // display.println("UNIFIED OPERATING SYSTEM");
+  // delay(500);
+  // display.println("COPYRIGHT 2075-2077");
+  // delay(500);
+  // display.println(" ");
+  // display.println("INITIALIZING HARDWARE...");
+  // delay(800);
+  // display.print("TESTING MEMORY: ");
+  // display.println("OK");
+  // delay(400);
+  // display.print("LOADING KERNEL: ");
+  // display.println("DONE");
+  // delay(400);
+  // display.print("CONNECTING ETHERNET: ");
   
   int barX = 20;
-  int barY = 220;
-  for(int i = 0; i <= 200; i += 20) {
+  int barY = 240; // Shifted slightly down so it doesn't overlap text
+  for(int i = 0; i <= 400; i += 40) { // Fits the vertical bounds
     display.fillRect(barX, barY, i, 10, AMBER);
     delay(100);
   }
